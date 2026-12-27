@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>精密車床模擬器</title>
+<meta name="description" content="車床加工模擬遊戲：看圖面、對刀、車外徑、切槽與車斷，完成後評分。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Share+Tech+Mono&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1f5c57;--deep:#143f3c;--ink:#f3f7f4;--soft:#c3d8d3;--hot:#ff6a45;--paper:#fbfcfa}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+html,body{height:100%}
+main{height:100%;min-height:540px;max-width:1320px;margin:auto;padding:10px 14px 14px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+h1{font-size:clamp(19px,2.5vw,32px);white-space:nowrap;line-height:1.1;font-weight:900;margin:0}
+h2{font-size:20px;margin:0 0 8px}
+p{margin:0}
+button{font:inherit;font-weight:700;line-height:1.25;color:var(--ink);background:var(--deep);border:0;border-radius:8px;min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button:hover{background:#0f322f}
+button.hot{background:var(--hot);color:#25100a}
+button.hot:hover{background:#ff8465}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;gap:8px 16px;align-items:center}
+#levels{display:flex;flex:1;gap:6px}
+#levels button{flex:1;padding:4px 2px;font-size:14px;line-height:1.25}
+#levels b{display:block;font-size:13px;font-weight:400;color:var(--soft)}
+#levels [aria-pressed=true]{background:var(--paper);color:#12302d}
+#levels [aria-pressed=true] b{color:#3c5b57}
+#levels i,.panel em{font-style:normal}
+#playerBtn{max-width:8.5em;overflow:hidden;text-overflow:ellipsis}
+#levels button:disabled{opacity:.45;cursor:not-allowed}#limit:disabled{opacity:.7;cursor:not-allowed}
+.util{display:flex;gap:6px}.util button{padding:4px 10px;font-size:14px;white-space:nowrap}
+@media(max-width:900px){header{flex-wrap:wrap}h1{flex:1}#levels{flex:1 0 100%;order:3}}
+@media(max-width:640px){#levels span{display:none}}
+</style>
+<header>
+  <h1>精密車床模擬器</h1>
+  <div id="levels" role="group" aria-label="選擇關卡"></div>
+  <div class="util"><button id="playerBtn">玩家</button><button id="planBtn">步驟一覽</button><button id="coachBtn">教學：開</button></div>
+</header>
+
+<style>
+main{--b:clamp(34px,6vh,46px)}
+.game{flex:1;min-height:0;display:flex;justify-content:center;gap:14px;position:relative;padding-left:90px}
+.panel #fine{position:absolute;left:0;width:78px;height:104px;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 4px 0 #0d2a28}
+.panel #fine[aria-pressed=true]{background:var(--paper);color:#12302d;transform:translateY(3px);box-shadow:0 1px 0 #0d2a28}
+.stage{flex:none;align-self:start}
+.stage canvas{display:block;width:100%}
+#sheet{background:var(--paper);border-radius:12px 12px 0 0}#lathe{border-radius:0 0 12px 12px}
+.scene{position:relative}
+.panel{flex:none;width:clamp(196px,25vw,300px);display:grid;grid-template-rows:max-content max-content;align-content:start;gap:8px}
+.panel button{min-height:var(--b);padding:3px 4px;font-size:15px;line-height:1.2}
+.top{display:grid;grid-template-columns:1fr 1fr;gap:7px;align-content:end}
+.drive{display:grid;grid-template-columns:1fr 1fr;gap:7px;align-content:start}
+#heat,#dro,#measure,.pad{grid-column:1/-1}
+.panel small{display:block;font-size:13px;font-weight:400}
+#od[aria-pressed=true],#part[aria-pressed=true]{background:var(--paper);color:#12302d}
+#dro{background:#160908;border-radius:10px;padding:5px 14px;margin:0;box-shadow:inset 0 0 0 3px #0d2a28}
+#dro div{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#dro dt{color:#e9c9c3;font-size:15px;line-height:1.1}
+#dro dt small{color:#ffd84a;line-height:1.1}
+#dro dd{margin:0;font:clamp(24px,4.4vh,34px)/1.25 "Share Tech Mono",Consolas,monospace;color:#ff5a48;white-space:nowrap}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.panel .pad button{min-height:clamp(36px,6.8vh,58px);line-height:1.05;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 3px 0 #0d2a28}
+.pad svg{display:block;margin:0 auto 2px;width:15px;height:15px;fill:currentColor}
+.panel .pad .on,.panel .pad [aria-pressed=true]{background:var(--paper);color:#12302d;transform:translateY(2px);box-shadow:0 1px 0 #0d2a28}
+#up{grid-area:1/2}#left{grid-area:2/1}#right{grid-area:2/3}#down{grid-area:3/2}
+.panel button.hl,.panel .pad button.hl{box-shadow:0 0 0 3px #ffd84a;animation:hl 1.1s ease-in-out infinite}
+@keyframes hl{50%{box-shadow:0 0 0 6px #ffd84a88}}
+#heat{background:#160908;border-radius:10px;padding:5px 12px 8px;box-shadow:inset 0 0 0 3px #0d2a28;font-size:15px;color:#e9c9c3}
+#heat div{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#temp{flex:1;text-align:right;font:20px "Share Tech Mono",Consolas,monospace;color:#7fe0c3}
+#limit{font:16px "Share Tech Mono",Consolas,monospace;color:#fff;background:var(--deep);border:0;border-radius:6px;min-height:34px;padding:0 2px;cursor:pointer}
+#heat i{display:block;height:7px;border-radius:4px;background:#3a2320;margin-top:5px;overflow:hidden}
+#bar{display:block;height:100%;width:0;background:#7fe0c3}
+.warm #temp{color:#ffd84a}.warm #bar{background:#ffd84a}
+.danger #temp{color:#ff5a48}.danger #bar{background:#ff5a48}
+@media(max-width:1100px){#heat label{display:none}}
+@media(max-width:900px){.panel svg.t{display:none}#heat{padding:5px 8px 8px}#heat div{gap:4px}#temp{font-size:17px}#limit{font-size:14px;width:68px}}
+@media(min-width:641px) and (max-width:900px) and (max-height:760px){header{flex-wrap:nowrap}h1{flex:none}#levels{flex:1;order:0}#levels span,#levels i{display:none}#levels button{white-space:nowrap}}
+@media(min-width:641px) and (max-height:640px){.panel,.top,.drive,.pad{gap:5px}.panel button{min-height:32px}#limit{min-height:26px}#dro{padding:2px 14px}.panel .pad button{min-height:36px}}
+@media(max-width:640px){h1{font-size:16px}.util button{padding:4px 7px;font-size:13px}#playerBtn{max-width:5.5em}}
+/* 目前任務：移動時仍看得到的一行提示 */
+#quest{position:absolute;inset:6px 6px auto;display:flex;align-items:center;gap:8px;background:#0c2d29e8;border-radius:8px;padding:3px 3px 3px 12px;font-size:15px;line-height:1.3}
+#quest span{flex:1}#quest b{color:#ffd84a}
+#quest button{min-height:32px;padding:2px 10px;font-size:14px;white-space:nowrap;background:#25605a}
+/* 遊戲文字框 */
+#talk{position:absolute;left:50%;bottom:12px;width:min(640px,calc(100% - 20px));transform:translateX(-50%);background:var(--paper);color:#12302d;border:3px solid #0c2d29;outline:2px solid var(--paper);border-radius:14px;padding:20px 18px 16px;animation:talk .22s ease-out;z-index:2}
+@keyframes talk{from{opacity:0;transform:translate(-50%,14px)}}
+#talkNo{position:absolute;left:16px;top:-15px;background:var(--hot);color:#25100a;font-weight:700;font-size:14px;line-height:1.3;border:3px solid #0c2d29;border-radius:9px;padding:2px 12px}
+#talk h2{font-size:20px;line-height:1.25;margin:0 0 4px}
+#talk p{font-size:16px;line-height:1.5}
+#talk .do{font-weight:700;margin-top:4px}
+#talk ol{list-style:none;margin:6px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:3px 12px;font-size:15px;line-height:1.4}
+#talk li{display:flex;gap:7px}#talk li b{color:#c93a17;min-width:1.3em;text-align:right}
+#talk .done{color:#6d827e}#talk .done b{color:#2f8573}#talk .now{font-weight:700}
+[hidden]{display:none!important}
+@media(max-width:640px){
+ main{padding:6px 8px 10px;gap:6px;min-height:560px}
+ .util button,#levels button{min-height:36px}
+ .game{flex-direction:column;align-items:center;justify-content:start;gap:8px}
+ .panel{width:100%;grid-template-columns:repeat(3,minmax(0,1fr)) repeat(3,minmax(0,.86fr));grid-template-rows:none;gap:6px}
+ .top,.drive{display:contents}
+ #dro{grid-area:1/1/2/5;display:flex;justify-content:space-between;gap:10px;padding:4px 12px}#dro dd{font-size:22px}#dro dt{font-size:13px}
+ #heat{grid-area:1/5/2/7;padding:3px 8px}#heat div{gap:2px}#heat div>span{display:none}#temp{text-align:left;font-size:17px}#heat i{margin-top:2px}#limit{font-size:16px;width:24px;min-height:26px;color:transparent;background:#25605a}#limit option{color:#fff}
+ #levels i,.panel em{display:none}
+ .panel button{font-size:13px;min-height:44px;padding:2px 1px}.panel small{font-size:12px}.panel svg.t{display:none}
+ #od{grid-area:2/1}#part{grid-area:2/2}#measure{grid-area:2/3}.game{padding-left:0}.panel #fine{position:static;grid-area:3/1/5/2;width:auto;height:auto;font-size:16px}#zeroZ{grid-area:3/2}#zeroX{grid-area:3/3}#reset{grid-area:4/2}#sound{grid-area:4/3}
+ .pad{grid-area:2/4/5/7;gap:6px}.panel .pad button{min-height:44px}
+ #talk{padding:16px 12px 8px}#talk h2{font-size:17px}#talk p{font-size:15px;line-height:1.4}#talk ol{grid-template-columns:1fr 1fr;font-size:14px;gap:1px 8px}
+ #quest{font-size:14px;inset:4px 4px auto}.keysTip{display:none}
+}
+</style>
+<section class="game" aria-label="遊戲">
+  <div class="stage" id="stage">
+    <canvas id="sheet" role="img" aria-label="本關工程圖"></canvas>
+    <div class="scene">
+      <canvas id="lathe" role="img" aria-label="車床加工畫面"></canvas>
+      <div id="quest" hidden><span id="questT"></span><button id="skip">跳過這步</button></div>
+      <div id="talk" role="status" hidden></div>
+    </div>
+  </div>
+  <div class="panel" id="panel">
+    <div class="top" id="top">
+      <div id="heat"><div><span>刀溫</span><b id="temp"></b><label for="limit">上限</label><select id="limit" aria-label="刀具溫度上限"><option value="600">600°C</option><option value="800">800°C</option><option value="1000">1000°C</option></select></div><i><span id="bar"></span></i></div>
+      <button id="od" aria-pressed="true"><svg class="t" width="11" height="27" style="vertical-align:middle;margin-right:5px" viewBox="0 0 12 30"><path d="M1 1 11 4.6V29H1z" fill="#9fb0b3"/><path d="M1 1 8 3.500v6H1z" fill="#ffc91c"/></svg><span style="display:inline-block;vertical-align:middle">外徑車刀</span></button>
+      <button id="part" aria-pressed="false"><svg class="t" width="11" height="27" style="vertical-align:middle;margin-right:5px" viewBox="0 0 12 30"><path d="M2 4h3v14h6v11H2z" fill="#9fb0b3"/><path d="M2 1h3v4H2z" fill="#ffc91c"/></svg><span style="display:inline-block;vertical-align:middle">車斷刀<small><em>刀片厚 </em>3 mm</small></span></button>
+      <button id="measure" class="hot">送交評分</button>
+      <button id="reset">重置（R）</button><button id="sound" aria-pressed="false">聲音：關</button>
+    </div>
+    <div class="drive">
+      <dl id="dro">
+      <div><dt>Z軸<small id="zw"></small></dt><dd id="zl"></dd></div>
+      <div><dt>X軸<small id="xw"></small></dt><dd id="xd"></dd></div>
+    </dl>
+      <button id="zeroZ">Z 軸歸零</button><button id="zeroX">X 軸歸零</button>
+      <button id="fine" aria-pressed="false">微調</button>
+      <div class="pad" role="group" aria-label="手動進給">
+      <button id="up"><svg viewBox="0 0 10 10"><path d="M5 1 9.5 9h-9z"/></svg>進刀</button>
+      <button id="left"><svg viewBox="0 0 10 10"><path d="M1 5 9 .5v9z"/></svg>左移</button>
+      <button id="right"><svg viewBox="0 0 10 10"><path d="M9 5 1 .5v9z"/></svg>右移</button>
+      <button id="down"><svg viewBox="0 0 10 10"><path d="M5 9 .5 1h9z"/></svg>退刀</button>
+    </div>
+    </div>
+  </div>
+</section>
+
+<style>
+dialog{width:min(480px,calc(100vw - 24px));max-height:calc(100% - 24px);overflow:auto;border:0;border-radius:12px;background:var(--paper);color:#12302d;padding:20px}
+#login h2{font-size:24px;margin:0 0 10px}
+#login label{display:block;font-weight:700;margin-top:12px}
+#login input{width:100%;font:18px/1.3 inherit;font-family:inherit;color:#12302d;background:#fff;border:2px solid #3c5b57;border-radius:8px;padding:9px 12px;margin-top:4px}
+#nameErr{color:#b32d0c;font-weight:700}#notice{background:#e3efec;border-radius:8px;padding:8px 12px;white-space:pre-line}
+#privacy{font-size:14px;color:#3c5b57;margin-top:10px}
+dialog::backdrop{background:#0b2523cc}
+#crash h2{font-size:26px;line-height:1.25;color:#c93a17}
+.grade{display:flex;align-items:center;gap:16px;margin-bottom:12px}
+.grade strong{font:900 76px/1 "Noto Sans TC",sans-serif;color:#c93a17}
+.grade p{font-size:18px;font-weight:700}
+.grade small{display:block;font-size:15px;font-weight:400}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:right;padding:5px 4px;border-top:1px solid #c5d2ce;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+td.bad{color:#b32d0c;font-weight:700}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.acts button{flex:1 1 auto;color:#fff}
+.acts .hot{color:#25100a}
+dialog :focus-visible{outline-color:#12302d}
+</style>
+<dialog id="login" aria-labelledby="loginT">
+  <form id="loginForm">
+    <h2 id="loginT">精密車床模擬器</h2>
+    <p id="notice" hidden></p>
+    <label for="name" id="nameLabel">姓名或座號</label>
+    <input id="name" maxlength="30" autocomplete="off">
+    <p id="nameErr" role="alert" hidden>請先輸入姓名或座號。</p>
+    <p id="privacy"></p>
+    <div class="acts"><button class="hot">開始</button></div>
+  </form>
+</dialog>
+<dialog id="report" aria-labelledby="rank">
+  <div class="grade"><strong id="letter"></strong><p><span id="rank"></span><small id="sum"></small></p></div>
+  <table><thead><tr><th>部位</th><th>圖面</th><th>實測</th><th>差</th></tr></thead><tbody id="rows"></tbody></table>
+  <div class="acts"><button id="go">繼續加工</button><button id="again">重做這關</button><button id="next" class="hot">下一關</button></div>
+</dialog>
+<dialog id="crash" aria-labelledby="crashT">
+  <h2 id="crashT">碰到夾頭，請重新開始</h2>
+  <p id="crashP"></p>
+  <div class="acts"><button id="restart" class="hot">重新開始</button></div>
+</dialog>
+</main>
+
+<script src="config.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const RAW_LEN=315,RAW_R=54,LEN=300,FACE=10,WX=310,END=WX+RAW_LEN,N=RAW_LEN*4,RES=4; // FACE：端面預留量，其餘 5 mm 在夾頭側供車斷；RES：每 1 mm 分成 4 格
+// w：刀具寬度 mm；slope：由刀尖往右每 1 mm 退後多少。兩把刀的 S.x 都是刀尖（左緣），換刀不用重新對刀
+const CHUCK_R=84; // 夾頭半徑：刀尖到達夾爪端面 WX 且在這個範圍內就算碰撞
+const TOOLS={od:{w:18,slope:.36},part:{w:3,slope:0}};
+// 視窗範圍（1 單位 = 1 mm）；兩張畫布共用同一個水平比例，圖面與工件上下對齊
+const VX=205,VW=480,CY=92,BED=222;
+let VH=290; // 加工畫面高度，由 layout() 依剩餘空間決定
+
+// steps：[起點, 終點, 半徑]，由端面起算；segs：直徑標註 [位置, 半徑]；cuts：長度分界
+const LEVELS=[
+ {name:'單階外徑',steps:[[0,180,35]],dia:[[90,35],[240,50]],cuts:[0,180]},
+ {name:'雙階梯軸',steps:[[0,100,25],[100,200,40]],dia:[[50,25],[150,40],[250,50]],cuts:[0,100,200]},
+ {name:'三階梯軸',steps:[[0,75,20],[75,150,32],[150,225,42]],dia:[[37,20],[112,32],[187,42],[262,50]],cuts:[0,75,150,225]},
+ {name:'四階級軸',steps:[[0,60,20],[60,130,30],[130,210,40]],dia:[[30,20],[95,30],[170,40],[255,50]],cuts:[0,60,130,210]},
+ {name:'退刀槽',steps:[[0,220,35],[100,140,22]],dia:[[50,35],[120,22],[180,35],[260,50]],cuts:[0,100,140,220]}
+];
+for(const L of LEVELS){L.target=Array(LEN).fill(50);for(const[a,b,r]of L.steps)L.target.fill(r,a,b)}
+
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let best=load('lathe.best',{});
+let S,chips=[],drops=[],cutting=0,angle=0;
+let vol=0,hold=0; // vol：平滑後的每步切除量；hold：切削接觸的保持時間
+const fresh=lv=>({T:25,step:0,sent:false,mv:[0,0],ref:{z:true,x:true},v:2,lv,tool:'od',n:1,p:Array(N).fill(RAW_R),cut:Array(N).fill(0),x:END+12,y:RAW_R+25,z0:END,x0:0});
+let pile=[],note='',noteT=0; // 床面上的切屑、提示文字
+const say=t=>{note=t;noteT=240};
+
+/* ---------- 操作 ---------- */
+const keys={left:0,right:0,up:0,down:0},pad={left:0,right:0,up:0,down:0};
+let shift=false,fine=false;
+const paused=()=>$('report').open||$('crash').open||$('login').open;
+// 用 e.code（實體按鍵位置），中文輸入法開著也能操作
+const MAP={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down'};
+addEventListener('keydown',e=>{
+  shift=e.shiftKey;
+  if(paused()||e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=MAP[e.code];
+  if(k){keys[k]=1;e.preventDefault()}
+  else if(e.code==='Digit1'||e.code==='Numpad1')pick('od');
+  else if(e.code==='Digit2'||e.code==='Numpad2')pick('part');
+  else if(e.code==='KeyR'&&!e.repeat)reset();
+});
+addEventListener('keyup',e=>{shift=e.shiftKey;const k=MAP[e.code];if(k)keys[k]=0});
+const release=()=>{for(const k in keys)keys[k]=pad[k]=0;shift=false;document.querySelectorAll('.pad .on').forEach(b=>b.classList.remove('on'))};
+addEventListener('blur',release);
+document.addEventListener('visibilitychange',release);
+for(const k in pad){
+  const b=$(k),off=()=>{pad[k]=0;b.classList.remove('on')};
+  b.addEventListener('pointerdown',e=>{if(e.button)return;b.setPointerCapture(e.pointerId);pad[k]=1;b.classList.add('on')});
+  for(const t of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,off);
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+  b.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){pad[k]=1;e.preventDefault()}});
+  b.addEventListener('keyup',off);
+}
+// 微調：左手按住時有效，放開就恢復；快速點一下則鎖定，再點一次解除
+const setFine=v=>{fine=v;$('fine').setAttribute('aria-pressed',v)};
+{
+  const b=$('fine');let t0=0,was=false,down=false;
+  const up=()=>{if(!down)return;down=false;setFine(performance.now()-t0>300?false:!was)};
+  b.addEventListener('pointerdown',e=>{if(e.button)return;b.setPointerCapture(e.pointerId);down=true;was=fine;t0=performance.now();setFine(true)});
+  for(const t of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,up);
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+  b.addEventListener('click',e=>{if(!e.detail)setFine(!fine)}); // 鍵盤操作
+}
+function showTool(){for(const t in TOOLS)$(t).setAttribute('aria-pressed',t===S.tool)}
+function pick(t){ // 換刀：自動退到工件外；刀尖位置改變但光學尺數字不變，所以要重新對刀
+  if(t!==S.tool){
+    const d=[0,1].map(n=>OFF[t][n]-OFF[S.tool][n]);
+    S.y=Math.max(S.y,88);S.x+=d[0];S.z0+=d[0];S.y+=d[1];S.x0+=d[1];
+    S.tool=t;S.T=25;S.ref={z:false,x:false};S.needX=true;say('已換刀，請重新對刀');
+  }
+  showTool();
+}
+for(const t in TOOLS)$(t).onclick=()=>pick(t);
+$('zeroZ').onclick=()=>zeroZ();
+$('zeroX').onclick=()=>zeroX();
+$('reset').onclick=()=>reset();
+$('measure').onclick=()=>measure();
+
+function reset(lv=S.lv){if(att)endAttempt('重置');S=fresh(lv);cutting=vol=hold=0;chips=[];drops=[];pile=[];noteT=0;showTool();release();save('lathe.level',lv);plan=lessons(LEVELS[lv]);shown='';closeTalk();pending='intro';levels();layout()}
+function levels(){
+  $('levels').innerHTML=LEVELS.map((L,i)=>`<button data-i="${i}" aria-pressed="${i===S.lv}" ${isOpen(i)?'':'disabled'}>${i+1}<span> ${L.name}</span><b>${best[i]!=null?`<i>最佳 </i>${+best[i]} 分`:isOpen(i)?'未完成':'未開放'}</b></button>`).join('');
+}
+$('levels').onclick=e=>{const b=e.target.closest('button');if(b){const i=+b.dataset.i;reset(i);$('levels').children[i].focus()}};
+
+/* ---------- 切削 ---------- */
+const rnd=v=>Math.round(v*1e4)/1e4;
+const heldFor={left:0,right:0,up:0,down:0}; // 每個方向按住了幾步
+function tick(){
+  // 每步移動量 mm：進刀、左移 0.45，退刀、右移稍快 0.55；微調點一下只走 0.05，按住超過 0.3 秒才連續慢走
+  const slow=shift||fine,v=slow?.05:.45,back=slow?.05:.55;
+  for(const k in heldFor)heldFor[k]=keys[k]||pad[k]?heldFor[k]+1:0;
+  const on=k=>heldFor[k]&&(!slow||heldFor[k]===1||heldFor[k]>18&&heldFor[k]%2===0)?1:0;
+  const px=S.x,py=S.y;
+  S.x=rnd(Math.max(WX,Math.min(END+34,S.x+back*on('right')-v*on('left'))));
+  S.y=rnd(Math.max(0,Math.min(RAW_R+50,S.y+back*on('down')-v*on('up'))));
+  if(!att&&(S.x!==px||S.y!==py))att={id:uid(),ticks:0,sent:false}; // 第一次移動才算開始
+  if(att)att.ticks++;
+  S.mv[0]+=Math.abs(S.x-px);S.mv[1]+=Math.abs(S.y-py);
+  if(S.x<=WX&&S.y<CHUCK_R)return stop('碰到夾頭，請重新開始','刀具撞上旋轉中的夾頭。靠近夾頭時請用微調，光學尺 Z 305 就是夾頭的位置。');
+  let hit=0,cutv=0;
+  const T=TOOLS[S.tool],at=x=>Math.floor(rnd((END-x)*RES))-1,i0=at(S.x),y0=S.y<.3?0:S.y,skip=i0-at(px); // skip：這一步刀尖往左跨過的格數，都要切到刀尖深度
+  for(let w=0;w<T.w*RES;w++){
+    const i=i0-w,r=w<=skip&&y0?Math.max(y0,Math.min(py,y0+w/RES*T.slope)):y0+w/RES*T.slope;
+    if(i<0||r>=RAW_R)break;
+    if(i<N&&r<S.p[i]){
+      cutv+=(S.p[i]**2-r*r)/RES;S.p[i]=r;S.cut[i]=1;hit=1;
+      if(Math.random()<.4/RES&&chips.length<160)chips.push({x:END-i/RES,y:r,vx:(Math.random()-.2)*2.4,vy:-Math.random()*1.8-.5,a:Math.random()*6,r:.9+Math.random()*1.7,t:90,c:['#e0a24a','#f6d58c','#7d93c9','#dfe6e8'][Math.random()*4|0]});
+    }
+  }
+  if(S.needX)autoX();
+  if(hit&&!y0)part(); // 半徑剩不到 0.3 mm 時，中心的細芯會自己斷開
+  // 刀具要在移動中才算切削；微調時每 5 步才切到新的一格，所以保留一小段接觸時間
+  hold=!Object.values(heldFor).some(Boolean)?0:hit?14:Math.max(0,hold-1);
+  vol+=(cutv-vol)*(hold?.12:.3);
+  cutting+=((hold?1:0)-cutting)*.25;
+  if(heat())return;
+  for(const c of chips){
+    c.x+=c.vx;c.y+=c.vy;c.vy+=.16;c.a+=.3;c.t--;
+    if(c.y>BED-CY+1&&c.vy>0){c.t=0;if(c.x>WX-20){pile.push({...c,y:BED+1.5-Math.random()*2.5});if(pile.length>170)pile.shift()}}
+  }
+  chips=chips.filter(c=>c.t>0);
+  for(const d of drops){d.vy+=.13;d.y+=d.vy;d.x+=.12;d.rot+=d.vr}
+  drops=drops.filter(d=>d.y<VH+80);
+  if(noteT)noteT--;
+}
+
+/* ---------- 對刀 ---------- */
+const OFF={od:[0,0],part:[-6.4,3.2]}; // 兩把刀裝在刀座上的刀尖位置差，所以換刀後要重新對刀
+const faceI=()=>Math.max(0,S.p.findIndex(r=>r>0)),faceX=()=>END-faceI()/RES;
+const underTip=()=>S.p[Math.floor(rnd((END-S.x)*RES))-1]||0; // 刀尖正上方的工件半徑
+const zok=()=>S.ref.z&&Math.abs(S.z0-faceX())<=.4,xok=()=>S.ref.x&&Math.abs(S.x0)<=.3;
+function zeroZ(){
+  S.z0=S.x;S.ref.z=Math.abs(S.x-faceX())<=.35;
+  say(S.ref.z?'Z 軸對刀完成，端面是 Z 0':'Z 已歸零，但刀尖不在端面上');
+}
+function zeroX(){S.needX=false;S.x0=S.y;S.ref.x=S.y<=.3;say(S.ref.x?'X 軸歸零，圓心是 X 0':'X 已歸零，從目前位置起算')}
+function autoX(){ // 換刀後，刀尖第一次輕觸外徑時，自動把該處半徑設給 X 軸
+  const r=underTip();
+  if(!r||S.y-r>.051||S.x>faceX()-1)return; // 碰端面不算
+  S.x0=S.y-r;S.ref.x=true;S.needX=false;say(`碰到外徑 Ø${(r*2).toFixed(1)}，X 軸對刀完成`);
+}
+
+/* ---------- 教學 ----------
+   每一步：n 標題、why 原理、ok 是否完成、h 目前該做的動作（依機台狀態即時計算）。
+   動作：t 說明、tx／ty 刀尖目標位置、lab 目標標籤、hl 要按的按鈕 */
+const Zc=()=>S.z0-S.x,Xc=()=>S.y-S.x0;
+const num=v=>String(+v.toFixed(2));
+const zTo=(z,t)=>({t,tx:S.z0-z,ty:S.y,lab:'Z '+num(z)}),xTo=(x,t)=>({t,tx:S.x,ty:Math.max(0,S.x0+x),lab:'X '+num(x)});
+const press=(id,t)=>({t,hl:id});
+// 某段長度內的最大半徑；對刀正確時以光學尺零點為準，和學員看到的數字一致
+const maxR=(a,b)=>{let m=0;const f=zok()?Math.round((END-S.z0)*RES):faceI();for(let i=Math.max(0,f+Math.round(a*RES));i<f+b*RES&&i<N;i++)m=Math.max(m,S.p[i]);return m};
+const faced=()=>faceI()>=8*RES,parted=()=>S.n>1;
+
+function touchZ(){
+  const f=faceX(),r=S.p[faceI()+8]||RAW_R;
+  if(S.x<f-.35){
+    if(S.y<underTip()+1||S.y<maxR(0,(f-S.x))+1)return{t:'先退刀，離開工件。',tx:S.x,ty:maxR(0,300)+3,lab:'退刀'};
+    return{t:'右移到工件的右側。',tx:f+4,ty:S.y,lab:'右移'};
+  }
+  if(S.y>r-4){
+    if(S.x<f+1)return{t:'右移一點，離開端面。',tx:f+4,ty:S.y,lab:'右移'};
+    return{t:'進刀，讓刀尖低於工件外圓，等一下才碰得到端面。',tx:S.x,ty:r-6,lab:'進刀'};
+  }
+  if(S.x-f>.12)return{t:`慢慢左移，讓刀尖左緣輕觸端面，還差 ${(S.x-f).toFixed(1)} mm。`,tx:f,ty:S.y,lab:'輕觸端面'};
+  return press('zeroZ','碰到端面了。不要再移動，按「Z 軸歸零」。');
+}
+function touchX(){
+  const f=faceX(),r=maxR(2,14),d=f-S.x;
+  if(d<4||d>12){
+    if(S.y<r+1&&d>-.5)return{t:'先退刀，高於工件外圓。',tx:S.x,ty:r+4,lab:'退刀'};
+    if(S.y<r+1)return{t:'退刀，讓刀尖高於工件外圓。',tx:S.x,ty:r+4,lab:'退刀'};
+    return{t:'移到工件外徑旁邊，離端面約 8 mm。',tx:f-8,ty:S.y,lab:'外徑旁'};
+  }
+  const g=Math.max(0,S.y-underTip());
+  if(!S.needX){ // X 零點被改過：先離開外徑，再重新碰一次
+    if(g<1)return{t:'X 軸零點不在圓心，先退刀離開外徑，再重新對刀。',tx:S.x,ty:r+4,lab:'退刀'};
+    S.needX=true;
+  }
+  return{t:`慢慢進刀，讓刀尖輕觸外徑，還差 ${g.toFixed(1)} mm。`,tx:S.x,ty:S.y-g,lab:'輕觸外徑'};
+}
+const guard=()=>!zok()?touchZ():!xok()?touchX():null;
+function turn(r,end){ // 分次車外徑，每刀最多車深 5 mm
+  const cur=maxR(0,end-.3),next=Math.max(r,Math.round(cur-5)),z=Zc(),x=Xc();
+  if(z<-.9)return Math.abs(x-next)>.06?xTo(next,`在工件右側把 X 調到 ${num(next)}，這一刀車深 ${num(Math.round((cur-next)*2)/2)} mm。`):zTo(end,`按住左移，車到 Z ${num(end)}。`);
+  if(Math.abs(x-next)<=.12&&z<end-.05)return zTo(end,`繼續左移，車到 Z ${num(end)} 就停。`);
+  if(x<cur+1)return xTo(Math.round(cur)+2,'這一刀車好了，先退刀離開工件。');
+  return zTo(-2,'右移回工件右側，準備下一刀。');
+}
+function groove(a,b,r,top){
+  const x=Xc(),z=Zc();
+  if(maxR(a+.3,a+2.6)>r+.12){
+    if(Math.abs(z-a-3)>.1)return x<top+1?xTo(top+3,'先退刀離開工件。'):zTo(a+3,`移到槽的右邊：圖面 ${a} 加刀片厚 3，停在 Z ${a+3}。`);
+    return xTo(r,`進刀到 X ${r}，切出槽的右側。`);
+  }
+  if(x>r+.12)return xTo(r,`進刀到 X ${r}。`);
+  return zTo(b,`往左車槽底，到 Z ${b} 停下。`);
+}
+function cutoff(){
+  if(Math.abs(Zc()-LEN-3)>.1)return Xc()<55?xTo(57,'退刀，離開工件再移動。'):zTo(LEN+3,`左移到 Z ${LEN+3}：總長 ${LEN} 加刀片厚 3。離夾頭只剩 2 mm，最後一段一定要用微調。`);
+  return xTo(0,'慢慢進刀到 X 0，把工件切下來。');
+}
+function lessons(L){
+  const out=[],inner=L.steps.filter(s=>L.steps.some(t=>t!==s&&t[0]<=s[0]&&t[1]>=s[1])),odd=L.steps.filter(s=>!inner.includes(s)).sort((a,b)=>b[1]-a[1]);
+  const add=(n,why,ok,h)=>out.push({n,why,ok,h});
+  add('認識移動方向','左右是 Z 軸，沿著工件長度；上下是 X 軸，決定車多深。進刀靠近圓心，退刀遠離圓心。',()=>S.mv[0]>4&&S.mv[1]>4,()=>({t:'按 ← → 左右移動，按 ↑ 進刀、↓ 退刀，兩個方向各試一次。也可以按畫面上的方向鍵。'}));
+  add('刀尖移到 Z 10','毛坯端面不平整，要先車掉 10 mm。開機時外徑車刀已經對好，毛坯端面是 Z 0，圓心是 X 0。',()=>faced()||Math.abs(Zc()-10)<.12&&S.y>RAW_R,()=>S.tool!=='od'?press('od','這一步用外徑車刀，先換回來。'):S.y<=RAW_R+.5?xTo(56,'先退刀，離開工件。'):zTo(10,'在工件外側移到 Z 10，快到時改用微調。'));
+  add('齊端面','從外圓一路車到圓心，端面才會平整。前端的廢料沒有支撐，車到圓心就會掉落。',faced,()=>S.y>RAW_R&&Math.abs(Zc()-10)>.3?zTo(10,'回到 Z 10。'):xTo(0,'按住進刀，一路車到 X 0。'));
+  add('設定新的 Z 0','圖面長度都從完工端面算起，所以把剛車好的端面設成 Z 0，光學尺才會和圖面一致。',()=>faced()&&zok(),()=>Math.abs(S.x-faceX())<=.3?press('zeroZ','刀尖正好在新端面上。不要左右移動，按「Z 軸歸零」。'):touchZ());
+  const od=(r,end,n,why)=>add(n,why,()=>maxR(0,end-.3)<=r+.12,()=>S.tool!=='od'?press('od','車外徑要用外徑車刀，先換回來。'):guard()||turn(r,end));
+  od(50,LEN+1,'車外徑 Ø100','X 軸顯示半徑，所以 Ø100 要停在 X 50。先把整支外徑車圓，後面的尺寸才準。');
+  for(const[,b,r]of odd)od(r,b,`車外徑 Ø${r*2}，長 ${b}`,`Ø${r*2} 要停在 X ${r}。一次車太深刀具會過熱，所以每刀只車深 5 mm，分次車到尺寸。`);
+  const swap=(done,why)=>{
+    add('換車斷刀',why,()=>S.tool==='part'||done(),()=>press('part','按「車斷刀」換刀，刀具會自動退到工件外。'));
+    add('重新對 Z 軸','兩把刀的刀尖位置不一樣，換刀後光學尺的數字就不準了，一定要重新對刀。先用刀片左緣輕觸端面。',()=>zok()||done(),touchZ);
+    add('重新對 X 軸','用刀尖輕觸已經車好的外徑，碰到後 X 軸會自動設成該處的半徑。',()=>xok()||done(),touchX);
+  };
+  const need=()=>S.tool!=='part'?press('part','這一步要用車斷刀。'):guard();
+  let changed=false;
+  for(const[a,b,r]of inner){
+    const done=()=>maxR(a+.3,b-.3)<=r+.12,top=L.target[a-1];
+    swap(done,'外徑車刀的刀尖是斜的，車不出槽右側的直角，所以切槽要換車斷刀。');changed=true;
+    add(`切退刀槽 Ø${r*2}，寬 ${b-a}`,`光學尺顯示刀片左緣，刀片厚 3 mm，所以槽右側 ${a} 要停在 Z ${a+3}，左側停在 Z ${b}。`,done,()=>need()||groove(a,b,r,top));
+  }
+  if(!changed)swap(parted,'車斷刀的刀片又薄又長，能一路切到圓心，把工件從材料上切下來。');
+  add('車斷工件',`刀片厚 3 mm，停在 Z ${LEN+3}，切下的工件總長剛好 ${LEN}。夾頭在 Z ${LEN+5}，碰到就要重來。`,parted,()=>need()||cutoff());
+  add('送交評分','比對工件每一段的直徑和長度，看看誤差出在哪一步。',()=>S.sent,()=>press('measure','工件完成了，按「送交評分」。'));
+  return out;
+}
+let plan=[],hint=null,coachOn=load('lathe.coach',true),shown='';
+let talk='',pending='intro',still0=0; // talk：開著的文字框；pending：等手放開後要跳出的文字框
+const DIRS=['up','down','left','right'];
+function openTalk(kind){
+  const q=plan[S.step],L=LEVELS[S.lv],b=$('talk');talk=kind;pending='';
+  if(kind==='step'&&!q)kind='end';
+  b.innerHTML=kind==='intro'?`<div id="talkNo">第 ${S.lv+1} 關</div><h2>${L.name}：等一下要做這 ${plan.length} 步</h2>
+    <ol>${plan.map((q,i)=>`<li class="${i<S.step?'done':i===S.step?'now':''}"><b>${i<S.step?'✓':i+1}</b>${q.n}</li>`).join('')}</ol>
+    <p class="keysTip">方向鍵或 W A S D 移動，按住 Shift 微調，1、2 換刀，R 重置。</p>
+    <p class="do">${S.step?`目前在第 ${S.step+1} 步。`:'準備好了就按方向鍵，先試試刀具怎麼移動。'}</p>`
+  :kind==='end'?`<div id="talkNo">完成</div><h2>這一關的步驟都完成了</h2><p>挑戰下一關，或關掉教學，自己從頭做一次。</p>`
+  :`<div id="talkNo">步驟 ${S.step+1} / ${plan.length}</div><h2>${q.n}</h2><p>${q.why}</p><p class="do">${q.h().t}</p>`;
+  b.hidden=false;b.style.animation='none';b.offsetWidth;b.style.animation='';
+}
+function closeTalk(){talk='';$('talk').hidden=true}
+function tooSmall(){ // 有沒有哪一段已經車得比圖面小
+  if(!faced()||!zok())return false;
+  const T=LEVELS[S.lv].target,f=faceI();
+  for(let z=1;z<LEN-1;z++)if(S.p[f+z*RES+2]<Math.min(T[z-1],T[z],T[z+1])-.6)return true;
+  return false;
+}
+function coach(){
+  const was=S.step,moving=DIRS.some(k=>keys[k]||pad[k]);
+  while(S.step<plan.length&&plan[S.step].ok())S.step++;
+  if(S.step!==was)pending='step';
+  still0=moving?0:still0+1;
+  if(talk&&moving)closeTalk();                                   // 一開始移動就收起來
+  if(pending&&still0>8){if(coachOn)openTalk(pending);else pending=''} // 手放開後才跳出，不會擋住正在車的地方
+  const q=plan[S.step];hint=coachOn&&q?q.h():null;
+  let near=false,dir='';
+  if(hint?.lab){
+    const dx=hint.tx-S.x,dy=hint.ty-S.y,d=Math.max(Math.abs(dx),Math.abs(dy));
+    dir=Math.abs(dx)>=Math.abs(dy)?(dx<0?'left':'right'):dy<0?'up':'down';near=d<2&&d>.05&&!fine&&!shift&&!/退刀|右移/.test(hint.t); // 退刀和右移不必精準，不提示微調
+  }
+  const over=coachOn&&tooSmall();
+  const text=!hint?'':over?'有一段車得比圖面小了，補不回來。可以按「重置」再練一次，或繼續做完看評分。':hint.t+(near?' 快到了，請用微調。':'');
+  const key=[coachOn,S.step,plan.length,text,dir,near,hint?.hl,talk].join('|');
+  if(key===shown)return;shown=key;
+  $('quest').hidden=!text||!!talk;
+  $('questT').innerHTML='<b></b> ';$('questT').firstChild.textContent=`${S.step+1}/${plan.length}`;$('questT').append(text);
+  $('coachBtn').textContent=coachOn?'教學：開':'教學：關';
+  for(const id of[...DIRS,'fine','od','part','zeroZ','measure'])$(id).classList.toggle('hl',!!q&&coachOn&&(id===dir||id===hint?.hl||id==='fine'&&near));
+}
+$('coachBtn').onclick=()=>{coachOn=!coachOn;save('lathe.coach',coachOn);if(coachOn)pending='step';else closeTalk()};
+$('planBtn').onclick=()=>talk==='intro'?closeTalk():openTalk('intro');
+$('talk').onclick=closeTalk;
+$('skip').onclick=()=>{S.step++;pending='step'};
+
+/* ---------- 玩家與遊玩紀錄 ----------
+   紀錄送到遊戲管理者的 Google 試算表（網址在 config.js）；這裡只能送出，讀不到任何紀錄 */
+const URL_=/^https:\/\/script\.google\.com\/.+\/exec$/.test(window.LATHE_URL||'')?window.LATHE_URL:'';
+let player='',cfg={levels:[1,2,3,4,5],canLimit:true,needName:false,notice:''},att=null;
+const isOpen=i=>cfg.levels.includes(i+1),nextOpen=()=>LEVELS.findIndex((_,i)=>i>S.lv&&isOpen(i));
+const uid=()=>Math.random().toString(36).slice(2,8);
+function post(body){return fetch(URL_,{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain'},body})}
+let sending=false;
+async function flushQueue(){ // 斷線時先存在這台裝置，之後再補送
+  if(!URL_||sending)return;sending=true;
+  try{let q=load('lathe.queue',[]);while(q.length){await post(q[0]);q=load('lathe.queue',[]).slice(1);save('lathe.queue',q)}}catch{}
+  sending=false;
+}
+function record(result,extra={}){
+  if(!att||!URL_)return;
+  const L=LEVELS[S.lv],body=JSON.stringify({name:player,level:S.lv+1,levelName:L.name,result,sec:Math.round(att.ticks/60),step:Math.min(S.step,plan.length),steps:plan.length,coach:coachOn,
+    device:matchMedia('(pointer:coarse)').matches?(Math.min(screen.width,screen.height)<600?'手機':'平板'):'電腦',id:att.id,...extra});
+  if(result==='離開'){navigator.sendBeacon?.(URL_,body);return}
+  save('lathe.queue',[...load('lathe.queue',[]),body].slice(-50));flushQueue();
+}
+function endAttempt(result){ // 還沒送交就中斷：玩不到 5 秒的不記
+  if(att&&(result!=='重置'&&result!=='離開'||!att.sent&&att.ticks>300))record(result);
+  att=null;
+}
+addEventListener('pagehide',()=>endAttempt('離開'));
+addEventListener('online',flushQueue);
+
+const bestKey=()=>'lathe.best'+(player?'.'+player:'');
+function askPlayer(){
+  release();$('name').value=player;$('nameErr').hidden=true;
+  $('nameLabel').textContent=cfg.needName?'姓名或座號':'姓名或座號（可不填）';
+  $('notice').textContent=cfg.notice;$('notice').hidden=!cfg.notice;
+  $('privacy').textContent=URL_?'開始遊玩後，會記錄你填的姓名或座號、關卡、分數、用時和結果，只有遊戲管理者看得到。':'目前沒有設定紀錄網址，這次遊玩不會留下紀錄。';
+  if(!$('login').open)$('login').showModal();
+}
+$('login').addEventListener('cancel',e=>{if(cfg.needName&&!player)e.preventDefault()});
+$('loginForm').onsubmit=e=>{
+  e.preventDefault();
+  const n=$('name').value.trim().slice(0,30);
+  if(cfg.needName&&!n){$('nameErr').hidden=false;$('name').focus();return}
+  if(n!==player&&att){endAttempt('重置');player=n;reset()}
+  player=n;best=load(bestKey(),{});try{sessionStorage.setItem('lathe.player',n)}catch{}
+  $('playerBtn').textContent=n||'玩家';levels();$('login').close();
+};
+$('playerBtn').onclick=askPlayer;
+
+function applyConfig(c){
+  if(!c||!Array.isArray(c.levels))return;
+  cfg={...cfg,...c};
+  const o=$('limit'),want=cfg.canLimit?load('lathe.limit',cfg.limit):cfg.limit;
+  if(![...o.options].some(x=>+x.value===want))o.add(new Option(want+'°C',want));
+  o.value=limit=want;o.disabled=!cfg.canLimit;
+  if(load('lathe.coach',null)===null&&coachOn!==cfg.coach){coachOn=cfg.coach;if(!coachOn)closeTalk()}
+  if(!isOpen(S.lv)&&!att)reset(LEVELS.findIndex((_,i)=>isOpen(i)));
+  levels();if($('login').open){const v=$('name').value;askPlayer();$('name').value=v}
+}
+async function loadConfig(){
+  if(!URL_)return;
+  applyConfig(load('lathe.cfg',null)); // 先用上次的設定，再抓最新的
+  try{const r=await fetch(URL_,{signal:AbortSignal.timeout(10000)}),c=await r.json();save('lathe.cfg',c);applyConfig(c)}catch{}
+  flushQueue();
+}
+
+/* ---------- 刀具溫度 ----------
+   溫度往「切除量對應的平衡溫度」靠近，約 4 秒升溫、2.5 秒冷卻。
+   標準設定 800°C：每刀車深 10 mm 以內不會斷；車深約 19 mm 連續車 5 秒以上才會斷 */
+let limit=load('lathe.limit',800);
+$('limit').value=limit;if(!$('limit').value)$('limit').value=limit=800;
+$('limit').onchange=e=>{limit=+e.target.value;save('lathe.limit',limit);e.target.blur()};
+function heat(){
+  const eq=25+(hold?vol*1.35*(S.tool==='part'?1.8:1):0);
+  S.T+=(eq-S.T)*(1-Math.exp(-1/60/(eq>S.T?4:2.5)));
+  if(S.T>=limit){stop('刀具過熱斷裂，請重新開始',`刀具溫度超過 ${limit}°C。每刀車淺一點，或改用微調放慢進給，溫度升高時先退刀冷卻。`);return true}
+}
+function gauge(){
+  const f=S.T/limit;
+  $('temp').textContent=Math.round(S.T)+'°C';$('bar').style.width=Math.min(100,f*100)+'%';
+  $('heat').className=f>.75?'danger':f>.5?'warm':'';
+}
+function stop(title,msg){endAttempt(title.includes('斷裂')?'刀具斷裂':'碰到夾頭');reset();$('crashT').textContent=title;$('crashP').textContent=msg;$('crash').showModal()}
+
+/* ---------- 車斷判別 ----------
+   車到圓心就分成數塊，體積最大的是工件。工件右邊的廢料沒有支撐，直接掉落；
+   左邊的廢料還夾在夾頭上，留在原位。 */
+function pieces(){
+  const out=[];
+  for(let i=0;i<N;){
+    if(S.p[i]<=0){i++;continue}
+    let j=i,vol=0;while(j<N&&S.p[j]>0)vol+=S.p[j++]**2;
+    out.push({a:i,b:j,vol});i=j;
+  }
+  return out;
+}
+const mainOf=ps=>ps.reduce((m,q)=>q.vol>m.vol?q:m);
+function part(){
+  let ps=pieces();
+  if(ps.length===S.n||!ps.length){S.n=ps.length;return}
+  const m=mainOf(ps),fall=ps.filter(q=>q.b<=m.a);
+  for(const q of fall){
+    drops.push({p:S.p.slice(q.a,q.b),cut:S.cut.slice(q.a,q.b),x:END-(q.a+q.b)/2/RES,y:0,vy:0,rot:0,vr:.006+Math.random()*.008});
+    S.p.fill(0,q.a,q.b);
+  }
+  ps=ps.filter(q=>q.b>m.a);S.n=ps.length;
+  const mm=q=>((q.b-q.a)/RES).toFixed(1);
+  if(fall.length)say(`廢料掉落，長 ${mm(fall[fall.length-1])} mm`);
+  else if(ps.length>1)say(`已車斷，工件長 ${mm(m)} mm，左側廢料留在夾頭`);
+}
+
+/* ---------- 量測 ---------- */
+// W：只含工件（體積最大的那塊）的外形，其他廢料都當作沒有
+function edge(L,z,W){ // 實際台階位置：找最接近圖面分界、跨過兩側中間半徑的地方
+  const a0=W.findIndex(r=>r>0);if(a0<0)return null;
+  if(z===0)return a0/RES-FACE;
+  if(z===LEN)return(W.findLastIndex(r=>r>0)+1)/RES-FACE;
+  const mid=(L.target[z-1]+L.target[z])/2,up=L.target[z]>L.target[z-1];let hit=null;
+  for(let i=1;i<N;i++){
+    const a=W[i-1]>mid,b=W[i]>mid,at=i/RES-FACE;
+    if(a!==b&&b===up&&Math.abs(at-z)<40&&(hit===null||Math.abs(at-z)<Math.abs(hit-z)))hit=at;
+  }
+  return hit;
+}
+function measure(){
+  release();S.sent=true;
+  const L=LEVELS[S.lv],ps=pieces(),m=ps.length?mainOf(ps):{a:0,b:0},W=S.p.map((q,i)=>i>=m.a&&i<m.b?q:0);
+  let d=0,n=0; // 比對工件與圖面，兩者都沒有材料的位置不列入平均
+  for(let i=0;i<N;i++){const t=L.target[Math.floor(i/RES)-FACE]||0;if(t||W[i]){d+=Math.abs(W[i]-t);n++}}
+  d/=n;
+  const score=Math.max(0,Math.round(100-d*4.5));
+  const[g,t]=score>=95?['S','完美精密']:score>=85?['A','優秀工藝']:score>=70?['B','合格良品']:['C','尚需努力'];
+  if(best[S.lv]==null||score>best[S.lv]){best[S.lv]=score;save(bestKey(),best)}
+  record('送交評分',{score,err:+(d*2).toFixed(2)});if(att)att.sent=true;
+  levels();
+  const rows=L.dia.map(([z,r],i)=>[`第 ${i+1} 段直徑`,r*2,W[(z+FACE)*RES]*2]);
+  const c=[...L.cuts,LEN],len=(a,b)=>{const p=edge(L,a,W),q=edge(L,b,W);return p===null||q===null?null:q-p};
+  for(let i=0;i<c.length-1;i++)rows.push([`第 ${i+1} 段長度`,c[i+1]-c[i],len(c[i],c[i+1])]);
+  rows.push(['總長',LEN,len(0,LEN)]);
+  $('letter').textContent=g;$('rank').textContent=`${t}，${score} 分`;
+  $('sum').textContent=`只評工件，平均直徑誤差 ${(d*2).toFixed(2)} mm`;
+  $('rows').innerHTML=rows.map(([n,a,b])=>{
+    const e=b===null?null:b-a;
+    return`<tr><td>${n}</td><td>${a}</td><td>${b===null?'未成形':b.toFixed(2)}</td><td class="${e===null||Math.abs(e)>1?'bad':''}">${e===null?'':(e>.004?'+':'')+(Math.abs(e)<.005?'0.00':e.toFixed(2))}</td></tr>`}).join('');
+  $('next').hidden=nextOpen()<0;
+  $('report').showModal();
+}
+$('restart').onclick=()=>$('crash').close();
+$('go').onclick=()=>$('report').close();
+$('again').onclick=()=>{$('report').close();reset()};
+$('next').onclick=()=>{const n=nextOpen();$('report').close();reset(n)};
+
+/* ---------- 聲音 ---------- */
+// 切削量 0～1：由每步實際切除的金屬體積換算
+const loadNow=()=>Math.min(1,(Math.max(0,vol)/900)**.6);
+// 切削聲是真實錄音 cut.wav（首尾已接合，可無縫循環），再依切削量調整音量、音高與低頻厚度
+async function buildSound(ac){
+  const res=await fetch('cut.wav');if(!res.ok)throw Error(res.status);
+  const buf=await ac.decodeAudioData(await res.arrayBuffer());
+  const shelf=(type,hz)=>{const f=ac.createBiquadFilter();f.type=type;f.frequency.value=hz;return f};
+  const src=ac.createBufferSource(),low=shelf('lowshelf',350),high=shelf('highshelf',2500),mix=ac.createGain(),comp=ac.createDynamicsCompressor();
+  src.buffer=buf;src.loop=true;mix.gain.value=0;comp.threshold.value=-9;comp.ratio.value=6;
+  src.connect(low).connect(high).connect(mix).connect(comp).connect(ac.destination);src.start();
+  // 背景馬達：同一段錄音放慢並只留低頻當機械震動，再加上電源嗡聲與齒輪聲
+  const hum=ac.createGain(),rum=ac.createBufferSource(),lp=ac.createBiquadFilter(),rg=ac.createGain(),lfo=ac.createOscillator(),lg=ac.createGain();
+  hum.gain.value=0;rum.buffer=buf;rum.loop=true;rum.playbackRate.value=.4;lp.type='lowpass';lp.frequency.value=420;rg.gain.value=.9;
+  rum.connect(lp).connect(rg).connect(hum);rum.start(0,2);
+  const tones=[[59,.05],[120,.06],[178,.022],[240,.026],[372,.012]].map(([f,g])=>{const o=ac.createOscillator(),a=ac.createGain();o.frequency.value=f;a.gain.value=g;o.connect(a).connect(hum);o.start();return[o,f]});
+  lfo.frequency.value=5.3;lg.gain.value=.02;lfo.connect(lg).connect(hum.gain);lfo.start();hum.connect(ac.destination);
+  // on：是否正在切；q：0～1 切削量
+  return(on,q,t)=>{
+    const to=(p,v,s=.06)=>p.setTargetAtTime(v,t,s);
+    to(mix.gain,on*(.28+.9*q),on?.02:.05);
+    to(low.gain,-12+18*q);to(high.gain,7-8*q);
+    to(src.playbackRate,1.14-.26*q,.12);
+    to(hum.gain,.24+.1*on*q,.3);for(const[o,f]of tones)to(o.frequency,f*(1-.05*on*q),.25); // 切得重時馬達略微變沉
+  };
+}
+// 瀏覽器要求使用者先操作才能發聲，所以第一次按鍵或點擊時啟動
+let ac,setSound,loading=false,want=load('lathe.sound',true);
+const soundLabel=t=>{$('sound').textContent='聲音：'+(t||(want?'開':'關'));$('sound').setAttribute('aria-pressed',want)};
+async function applySound(){
+  try{
+    if(!want){ac?.suspend();return soundLabel()}
+    ac??=new AudioContext();ac.resume().catch(()=>{});
+    if(!setSound&&!loading){loading=true;soundLabel('載入中');setSound=await buildSound(ac)}
+    loading=false;soundLabel();
+  }catch{loading=false;want=false;soundLabel('載入失敗')}
+}
+$('sound').onclick=()=>{want=!want;save('lathe.sound',want);applySound()};
+for(const t of['keydown','pointerup'])addEventListener(t,e=>{if(want&&!loading&&ac?.state!=='running'&&!e.target.closest?.('#sound'))applySound()});
+soundLabel();
+
+document.addEventListener('visibilitychange',()=>{if(ac&&want)(document.hidden?ac.suspend():ac.resume()).catch(()=>{})});
+
+/* ---------- 繪圖 ---------- */
+function fit(cv,h){ // 依螢幕寬度與像素密度設定畫布，回傳已換算成 mm 座標的 ctx
+  const w=cv.clientWidth||600,k=w/VW,d=Math.min(devicePixelRatio||1,3),W=Math.round(w*d),H=Math.round(h*k*d);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;cv.style.aspectRatio=`${VW}/${h}`}
+  const c=cv.getContext('2d');c.setTransform(k*d,0,0,k*d,-VX*k*d,0);c.clearRect(VX,0,VW,h);return c;
+}
+const FONT='"Noto Sans TC","Microsoft JhengHei",sans-serif';
+
+// 依視窗大小決定兩張畫布的寬度，讓圖面、加工畫面和按鈕剛好放進一個畫面
+function layout(){
+  const g=document.querySelector('.game'),pn=$('panel'),phone=innerWidth<=640,low=BED+18;
+  const W=g.clientWidth-(phone?0:pn.offsetWidth+14+90),H=g.clientHeight-(phone?pn.offsetHeight+8:0);
+  const sh=k=>k*116+4.1*Math.max(9*k,12.5);
+  let k=W/VW;while(k>.4&&sh(k)+k*low>H)k-=.005;
+  VH=Math.round(Math.max(low,Math.min(430,(H-sh(k))/k-.5)));
+  $('stage').style.width=Math.floor(k*VW)+'px';
+  sheet();
+  $('top').style.minHeight=phone?'':$('sheet').offsetHeight-8+'px'; // 光學尺和加工畫面上緣對齊
+  const a=$('left').getBoundingClientRect();$('fine').style.top=phone?'':a.top+a.height/2-52-g.getBoundingClientRect().top+'px'; // 微調和左右方向鍵同高
+}
+
+function sheet(){
+  const L=LEVELS[S.lv],T=L.target,cv=$('sheet'),k=(cv.clientWidth||600)/VW,u=Math.max(9,12.5/k);
+  const cy=66,y1=cy+50+u*1.7,y2=y1+u*1.6,c=fit(cv,y2+u*.8),x0=END-FACE;
+  c.lineWidth=.5;c.strokeStyle='#d8e4e6';c.beginPath();
+  for(let x=VX;x<VX+VW;x+=10){c.moveTo(x,0);c.lineTo(x,400)}
+  for(let y=6;y<400;y+=10){c.moveTo(VX,y);c.lineTo(VX+VW,y)}
+  c.stroke();
+  // 毛坯假想線
+  c.setLineDash([9,3,2,3]);c.strokeStyle='#8fa3a5';c.lineWidth=.7;c.strokeRect(WX,cy-RAW_R,RAW_LEN,RAW_R*2);c.setLineDash([]);
+  // 工件外形
+  c.beginPath();c.moveTo(x0,cy-T[0]);
+  for(let i=0;i<LEN;i++){c.lineTo(x0-i,cy-T[i]);c.lineTo(x0-i-1,cy-T[i])}
+  for(let i=LEN-1;i>=0;i--){c.lineTo(x0-i-1,cy+T[i]);c.lineTo(x0-i,cy+T[i])}
+  c.closePath();c.fillStyle='#fff';c.fill();c.strokeStyle='#10201f';c.lineWidth=1.5;c.lineJoin='miter';c.stroke();
+  c.beginPath();for(const z of L.cuts)if(z){const r=Math.max(T[z],T[z-1]);c.moveTo(x0-z,cy-r);c.lineTo(x0-z,cy+r)}c.stroke();
+  c.strokeStyle='#c3341a';c.lineWidth=.7;c.setLineDash([12,3,2,3]);c.beginPath();c.moveTo(WX-14,cy);c.lineTo(x0+22,cy);c.stroke();c.setLineDash([]);
+  // 尺寸
+  const ink='#1b47b8',arrow=(x,y,a)=>{c.save();c.translate(x,y);c.rotate(a);c.beginPath();c.moveTo(0,0);c.lineTo(-6,-2);c.lineTo(-6,2);c.fillStyle=ink;c.fill();c.restore()};
+  const text=(t,x,y,bg)=>{c.font=`700 ${u}px ${FONT}`;c.textAlign='center';c.textBaseline='middle';const w=c.measureText(t).width;c.fillStyle=bg;c.fillRect(x-w/2-2,y-u*.6,w+4,u*1.2);c.fillStyle=ink;c.fillText(t,x,y+u*.05)};
+  c.strokeStyle=ink;c.lineWidth=.8;
+  for(const[z,r]of L.dia){const x=x0-z;c.beginPath();c.moveTo(x,cy-r);c.lineTo(x,cy+r);c.stroke();arrow(x,cy-r,-Math.PI/2);arrow(x,cy+r,Math.PI/2);text('Ø'+r*2,x,cy,'#fff')}
+  const e=[...L.cuts,LEN];
+  c.beginPath();
+  for(const z of e){const r=z===LEN?50:Math.min(T[z],z?T[z-1]:99);c.moveTo(x0-z,cy+r+3);c.lineTo(x0-z,(z===0||z===LEN?y2:y1)+3)}
+  c.stroke();
+  const len=(a,b,y)=>{c.beginPath();c.moveTo(x0-a,y);c.lineTo(x0-b,y);c.stroke();arrow(x0-a,y,0);arrow(x0-b,y,Math.PI);text(b-a,x0-(a+b)/2,y,'#fbfcfa')};
+  for(let i=0;i<e.length-1;i++)len(e[i],e[i+1],y1);
+  len(0,LEN,y2);
+}
+
+const still=matchMedia('(prefers-reduced-motion:reduce)');
+// 圓柱面打光：光從上前方來，算出由上緣到下緣的漸層色
+function tube(rgb,ks,sh){
+  return Array.from({length:21},(_,n)=>{
+    const p=n/20,v=p*2-1,z=Math.sqrt(1-v*v),d=Math.max(0,-v*.6+z*.8),k=.2+.16*Math.max(0,v)+.74*d,q=255*ks*d**sh;
+    return[p,`rgb(${rgb.map(c=>Math.min(255,c*k+q)|0)})`];
+  });
+}
+const RAW=tube([96,92,90],.16,9),CUT=tube([176,188,194],.55,22),CAST=tube([128,140,143],.38,14),JAW=tube([150,160,163],.4,10);
+function grad(c,y0,y1,s,x0=0,x1=0){const g=c.createLinearGradient(x0,y0,x1,y1);for(const[p,q]of s)g.addColorStop(p,q);return g}
+function box(c,x,y,w,h,f){c.fillStyle=f;c.fillRect(x,y,w,h)}
+function poly(c,pts,f,st,w){c.beginPath();pts.forEach(([a,b],n)=>n?c.lineTo(a,b):c.moveTo(a,b));c.closePath();c.fillStyle=f;c.fill();if(st){c.strokeStyle=st;c.lineWidth=w;c.stroke()}}
+function bolt(c,x,y,r){ // 內六角螺絲
+  c.beginPath();c.arc(x,y+.5,r+.5,0,7);c.fillStyle='#0005';c.fill();
+  c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=grad(c,y-r,y+r,[[0,'#eef3f3'],[1,'#7c8c90']]);c.fill();
+  c.beginPath();for(let n=0;n<6;n++)c.lineTo(x+r*.55*Math.cos(n*Math.PI/3),y+r*.55*Math.sin(n*Math.PI/3));c.fillStyle='#253034';c.fill();
+}
+
+// 黑皮紋理：預先畫好氧化斑點，隨主軸捲動
+const scale=document.createElement('canvas');scale.width=RAW_LEN*3;scale.height=324;
+{
+  const c=scale.getContext('2d');
+  for(let i=0;i<5200;i++){
+    const l=Math.random();c.fillStyle=l<.5?`rgba(12,10,9,${.1+Math.random()*.25})`:l<.8?`rgba(150,120,98,${Math.random()*.16})`:`rgba(205,210,212,${Math.random()*.13})`;
+    c.beginPath();c.ellipse(Math.random()*scale.width,Math.random()*324,.6+Math.random()**3*7,.5+Math.random()*1.3,0,0,7);c.fill();
+  }
+}
+
+// 不會動的背景只畫一次，視窗大小改變時才重畫
+let back;
+function backdrop(W,H){
+  if(back&&back.width===W&&back.height===H)return back;
+  back=document.createElement('canvas');back.width=W;back.height=H;
+  const c=back.getContext('2d'),k=W/VW;c.setTransform(k,0,0,k,-VX*k,0);
+  box(c,VX,0,VW,BED,grad(c,0,BED,[[0,'#8db9b1'],[.5,'#5c958d'],[1,'#33695f']]));
+  const lamp=c.createRadialGradient(505,-30,10,505,-30,260);lamp.addColorStop(0,'#fff8');lamp.addColorStop(.45,'#fff2');lamp.addColorStop(1,'#fff0');box(c,VX,0,VW,BED,lamp);
+  // 護板接縫與固定螺絲
+  for(const x of[352,518]){box(c,x,0,.8,BED,'#1b4a4455');box(c,x+.8,0,.6,BED,'#ffffff30')}
+  box(c,VX,17,VW,.8,'#1b4a4444');box(c,VX,17.8,VW,.6,'#ffffff28');
+  for(const x of[343,361,509,527,672])for(const y of[9,205])bolt(c,x,y,1.9);
+  const vg=c.createLinearGradient(VX,0,VX+VW,0);vg.addColorStop(0,'#0a2a2666');vg.addColorStop(.25,'#0a2a2600');vg.addColorStop(.85,'#0a2a2600');vg.addColorStop(1,'#0a2a2640');box(c,VX,0,VW,BED,vg);
+  // 床身：導軌、齒條、導螺桿
+  box(c,VX,BED,VW,VH-BED,grad(c,BED,VH,[[0,'#2b655e'],[1,'#103530']]));
+  box(c,VX,BED-6,VW,6,'#0a2a2640');
+  box(c,VX,BED,VW,7,grad(c,BED,BED+7,[[0,'#ffffff'],[.25,'#cfd9da'],[.8,'#8b9b9e'],[1,'#52646a']]));
+  box(c,VX,BED+7,VW,3,'#0b2723');
+  box(c,VX,BED+13,VW,5,grad(c,BED+13,BED+18,[[0,'#62787b'],[1,'#33474a']]));
+  c.fillStyle='#0b2723';for(let x=VX;x<VX+VW;x+=3)c.fillRect(x,BED+15.2,1.4,2.8);
+  box(c,VX,BED+25,VW,7,grad(c,BED+25,BED+32,CAST));
+  c.strokeStyle='#17232699';c.lineWidth=.6;c.beginPath();for(let x=VX-4;x<VX+VW;x+=2.4){c.moveTo(x,BED+32);c.lineTo(x+1.6,BED+25)}c.stroke();
+  // 機座：畫面較高時才看得到
+  if(VH>BED+44){
+    const y=BED+42,h=VH-y;box(c,VX,y-4,VW,2,'#ffffff22');box(c,VX,y-2,VW,2,'#0006');
+    for(const[x,w]of[[VX+14,140],[VX+170,140],[VX+326,140]])if(h>40){c.strokeStyle='#0a2421';c.lineWidth=1.4;c.strokeRect(x,y+10,w,h-20);c.strokeStyle='#ffffff18';c.lineWidth=.7;c.strokeRect(x+1.2,y+11.2,w-2.4,h-22.4);box(c,x+w-16,y+h/2-9,3,18,'#9db0b3')}
+  }
+  // 主軸箱
+  box(c,VX,0,24,BED,grad(c,0,BED,[[0,'#3c857c'],[.5,'#28675f'],[1,'#174640']]));
+  box(c,VX+24,0,3,BED,'#0c2d29');box(c,VX+22.6,0,1.4,BED,'#ffffff40');
+  for(const y of[20,CY-46,CY+46,200])bolt(c,VX+12,y,3);
+  return back;
+}
+
+function chuck(c){
+  const R=84;
+  box(c,229,CY-36,10,72,grad(c,CY-36,CY+36,CAST));
+  box(c,237,CY-R+4,6,(R-4)*2,grad(c,CY-R+4,CY+R-4,CAST));
+  box(c,243,CY-R,36,R*2,grad(c,CY-R,CY+R,CAST));
+  box(c,279,CY-R+2.5,4,(R-2.5)*2,grad(c,CY-R,CY+R,[[0,'#3a484c'],[.25,'#c4cfd1'],[.6,'#7a898d'],[1,'#253034']]));
+  for(const x of[243,249,273,278.4])box(c,x,CY-R,.7,R*2,'#10181a66');
+  box(c,249.7,CY-R,.6,R*2,'#ffffff44');
+  for(let j=0;j<6;j++){ // 外圓上的扳手孔與螺絲，隨主軸轉動
+    const a=angle+j*Math.PI/3,f=Math.cos(a),y=CY+Math.sin(a)*R;if(f<.08)continue;
+    c.fillStyle='#141d20';c.beginPath();
+    if(j%2)c.ellipse(261,y,3.4,3.4*f,0,0,7);else c.rect(256,y-5*f,10,10*f);
+    c.fill();c.strokeStyle='#ffffff55';c.lineWidth=.5;c.stroke();
+  }
+}
+function jaws(c,front){ // 三爪：先畫後方的，再畫前方的
+  for(let j=0;j<3;j++){
+    const a=angle+j*Math.PI*2/3,s=Math.sin(a),f=Math.cos(a);if(f>0!==front)continue;
+    const y=CY+s*(RAW_R+8),h=22*Math.max(.5,Math.abs(s)*.6+Math.abs(f)*.75),o=s*8;
+    box(c,283,y-h/2+o,12,h,grad(c,y-h/2+o,y+h/2+o,JAW));
+    box(c,295,y-h/2,16,h,grad(c,y-h/2,y+h/2,JAW));
+    c.strokeStyle='#10181aaa';c.lineWidth=.6;c.strokeRect(283,y-h/2+o,12,h);c.strokeRect(295,y-h/2,16,h);
+    c.beginPath();for(let x=298;x<310;x+=2.4){c.moveTo(x,y-h/2+1);c.lineTo(x,y+h/2-1)}c.strokeStyle='#10181a44';c.stroke();
+    if(f>.3)bolt(c,289,y+o,2.4*Math.max(.6,f));
+    if(!front)box(c,283,y-h/2+Math.min(0,o),28,h+Math.abs(o),'#0a1c1a77');
+  }
+}
+
+// 畫一段工件；x1 是第 0 格右緣的位置，cy 是中心高度
+function bar(c,p,cut,x1,cy){
+  const n=p.length,X=i=>x1-i/RES;
+  for(let i=0;i<n;){
+    const r=p[i],q=cut[i];let j=i+1;while(j<n&&p[j]===r&&cut[j]===q)j++;
+    if(r>0){
+      const x=X(j),w=(j-i)/RES;
+      box(c,x-.12,cy-r,w+.12,r*2,grad(c,cy-r,cy+r,q?CUT:RAW));
+      if(!q){
+        c.save();c.beginPath();c.rect(x,cy-r,w,r*2);c.clip();
+        const o=(angle/(Math.PI*2)*108*3)%108;
+        for(let y=-1;y<2;y++)c.drawImage(scale,X(n),cy-r+y*108+o,RAW_LEN,108);
+        c.restore();
+      }
+    }
+    i=j;
+  }
+  // 車削刀紋
+  c.beginPath();for(let i=0;i<n;i+=3)if(cut[i]&&p[i]>.5){c.moveTo(X(i),cy-p[i]);c.lineTo(X(i),cy+p[i])}
+  c.strokeStyle='#22343a1c';c.lineWidth=.28;c.stroke();
+  // 隨轉動晃動的反光
+  c.beginPath();for(let i=0;i<n;i+=6)if(cut[i]&&p[i]>2){const y=cy-p[i]*(.6+.035*Math.sin(angle*2+i*.05));c.moveTo(X(i),y);c.lineTo(X(Math.min(n,i+6)),y)}
+  c.strokeStyle='#ffffff70';c.lineWidth=.7;c.stroke();
+  // 台階：亮邊、倒角與落在小徑上的陰影
+  for(let i=0;i<=n;i++){
+    const a=i?p[i-1]:0,b=i<n?p[i]:0;if(Math.abs(a-b)<1.5)continue;
+    const big=Math.max(a,b),small=Math.min(a,b),x=X(i),d=b>a?-1:1; // d：大徑在左 -1、在右 1
+    box(c,d<0?x-.9:x,cy-big,.9,big*2,grad(c,cy-big,cy+big,[[0,'#ffffff20'],[.3,'#ffffffb0'],[1,'#ffffff18']]));
+    if(small>0){const g=c.createLinearGradient(x,0,x-d*7,0);g.addColorStop(0,'#0a14178c');g.addColorStop(1,'#0a141700');box(c,d<0?x:x-7,cy-small,7,small*2,g)}
+  }
+}
+
+// 複式刀座（俯視）：橫向滑板 → 有角度刻度的旋轉盤 → 複式滑板與手輪 → 四方刀架，由壓板螺絲把刀柄夾住
+function tool(c,x,y,u){
+  c.save();c.translate(x,y);c.lineJoin='round';
+  const od=S.tool==='od',top=58,m=20,my=top+21,edge='#1d282b';
+  const plate=(x,y,w,h,q,s)=>{c.fillStyle=s;c.beginPath();c.roundRect(x,y,w,h,q);c.fill();c.strokeStyle=edge;c.lineWidth=.6;c.stroke()};
+  const side=(a,b,s)=>grad(c,0,0,s,a,b),steel=[[0,'#75868b'],[.12,'#c3ced1'],[.5,'#9fadb1'],[.88,'#7b8b90'],[1,'#48585d']];
+  c.fillStyle='#04181555';c.beginPath();c.roundRect(m-26,top+6,58,120,6);c.fill(); // 影子
+  // 橫向滑板與燕尾槽
+  plate(m-24,my-14,48,130,2,side(m-24,m+24,[[0,'#2b655e'],[.12,'#5fa398'],[.8,'#3a7a70'],[1,'#1c4f48']]));
+  c.fillStyle='#0c2d2999';c.fillRect(m-20,my-12,1.6,130);c.fillRect(m+18.4,my-12,1.6,130);
+  // 旋轉盤與刻度
+  c.beginPath();c.arc(m,my+8,29,0,7);c.fillStyle=grad(c,my-21,my+37,[[0,'#e6edee'],[.5,'#a9b7bb'],[1,'#6b7b80']]);c.fill();c.strokeStyle=edge;c.lineWidth=.6;c.stroke();
+  c.beginPath();for(let n=0;n<72;n++){const a=n*Math.PI/36,l=n%6?1.8:3.6;c.moveTo(m+28.4*Math.cos(a),my+8+28.4*Math.sin(a));c.lineTo(m+(28.4-l)*Math.cos(a),my+8+(28.4-l)*Math.sin(a))}c.strokeStyle='#1d282bcc';c.lineWidth=.45;c.stroke();
+  // 複式滑板、導螺桿與手輪
+  plate(m-13,my+4,26,54,1.5,side(m-13,m+13,steel));
+  c.fillStyle='#26333766';c.fillRect(m-9.5,my+22,1,36);c.fillRect(m+8.5,my+22,1,36);
+  bolt(c,m-5,my+31,1.6);bolt(c,m+5,my+31,1.6);
+  box(c,m-3,my+58,6,8,side(m-3,m+3,steel));
+  plate(m-8,my+61,16,4,.8,side(m-8,m+8,[[0,'#59696e'],[.3,'#f1f5f5'],[1,'#59696e']]));
+  plate(m-16,my+66,32,5.5,2.4,side(m-16,m+16,[[0,'#39474b'],[.3,'#dfe7e8'],[1,'#39474b']]));
+  plate(m+9,my+71.5,4.5,11,2,'#1b2426');
+  // 四方刀架底座：左側刀槽夾住刀柄
+  plate(m-24,top,48,42,1.6,grad(c,top,top+42,[[0,'#8c9ca0'],[1,'#4b5b60']]));
+  box(c,-1.6,top+.4,21.2,41.2,'#172124');
+  if(od){ // 外徑車刀：一體式方刀柄，前端銲一片刀尖
+    poly(c,[[.9,.9],[18,6.5],[18,top+45],[1.3,top+45]],grad(c,0,0,[[0,'#dfe6e7'],[.25,'#b9c4c7'],[1,'#6f7f84']],0,18),'#26333799',.6);
+    poly(c,[[0,0],[10.5,3.8],[10.5,13],[.7,13]],grad(c,0,13,[[0,'#ffe98a'],[1,'#e2ae1b']]),'#6b4e0099',.5);
+  }else{ // 車斷刀：薄刀片裝在刀把上，刀片寬度就是切口寬度
+    box(c,.35,3,2.3,top,grad(c,0,0,[[0,'#e6ecec'],[1,'#7f8f93']],0,3));
+    box(c,2.65,5,.4,top-9,'#0003');
+    poly(c,[[0,0],[3,0],[2.7,6.5],[.3,6.5]],grad(c,0,6,[[0,'#ffe98a'],[1,'#e2ae1b']]),'#6b4e0099',.35);
+    poly(c,[[-.6,top-3],[14,top-3],[17,top],[17,top+45],[-.6,top+45]],side(0,17,steel),'#26333799',.6);
+  }
+  c.fillStyle='#04181566';c.fillRect(-1.6,top+3,21.2,3); // 壓板落在刀柄上的影子
+  // 壓板、夾刀螺絲、中央鎖緊把手
+  plate(m-24,top+5,48,32,1.6,grad(c,top+5,top+37,[[0,'#eef3f3'],[.15,'#c6d1d4'],[1,'#84949a']]));
+  for(const v of[10.5,21,31.5]){bolt(c,3,top+v,2.3);bolt(c,37,top+v,2.3)}
+  c.lineCap='round';c.strokeStyle='#0004';c.lineWidth=5;c.beginPath();c.moveTo(m+.8,my+1.4);c.lineTo(m+20.8,my+18.4);c.stroke();
+  c.strokeStyle='#39474b';c.lineWidth=4.2;c.beginPath();c.moveTo(m,my);c.lineTo(m+20,my+17);c.stroke();
+  c.strokeStyle='#dce4e5';c.lineWidth=1.3;c.beginPath();c.moveTo(m+.6,my-.8);c.lineTo(m+19,my+15);c.stroke();
+  c.beginPath();c.arc(m+21,my+17.8,3.8,0,7);c.fillStyle=grad(c,my+14,my+22,[[0,'#d8472a'],[1,'#7c1f0f']]);c.fill();
+  c.beginPath();c.arc(m,my,7.2,0,7);c.fillStyle=grad(c,my-7,my+7,[[0,'#f6f9f9'],[1,'#75868b']]);c.fill();c.strokeStyle=edge;c.lineWidth=.6;c.stroke();
+  bolt(c,m,my,3.8);
+  if(!od){ // 標示刀片厚度
+    const h=top-7,left=x>VX+VW-u*8-16,t='刀片厚 3 mm';
+    c.strokeStyle='#fff';c.fillStyle='#fff';c.lineWidth=.7;
+    c.beginPath();c.moveTo(0,h-4);c.lineTo(0,h+4);c.moveTo(3,h-4);c.lineTo(3,h+4);c.moveTo(-11,h);c.lineTo(0,h);c.moveTo(3,h);c.lineTo(14,h);c.stroke();
+    poly(c,[[0,h],[-4,h-1.6],[-4,h+1.6]],'#fff');poly(c,[[3,h],[7,h-1.6],[7,h+1.6]],'#fff');
+    tag(c,t,left?-13:16,h,u,left?'right':'left');
+  }
+  c.restore();
+}
+function tag(c,t,x,y,u,al='center'){ // 有底色的文字標籤
+  c.font=`700 ${u}px ${FONT}`;c.textBaseline='middle';c.textAlign='left';
+  const w=c.measureText(t).width+u*.8,l=al==='center'?x-w/2:al==='right'?x-w:x;
+  c.fillStyle='#0c2d29e6';c.beginPath();c.roundRect(l,y-u*.8,w,u*1.6,u*.3);c.fill();
+  c.fillStyle='#fff';c.fillText(t,l+u*.4,y+u*.06);
+}
+function curl(c,p,y){c.strokeStyle='#0004';c.lineWidth=1.3;c.beginPath();c.arc(p.x+.4,y+.5,p.r,p.a,p.a+4.4);c.stroke();c.strokeStyle=p.c;c.lineWidth=.8;c.beginPath();c.arc(p.x,y,p.r,p.a,p.a+4.4);c.stroke()}
+
+function draw(){
+  const cv=$('lathe'),c=fit(cv,VH),u=Math.max(7.5,13/((cv.clientWidth||600)/VW));
+  c.drawImage(backdrop(cv.width,cv.height),VX,0,VW,VH);
+  // 影子
+  c.fillStyle='#06201d40';c.beginPath();c.ellipse(462,BED-1.5,168,4,0,0,7);c.fill();
+  chuck(c);jaws(c,false);
+  box(c,283,CY-RAW_R+1,28,(RAW_R-1)*2,grad(c,CY-RAW_R,CY+RAW_R,RAW));
+  bar(c,S.p,S.cut,END,CY);
+  jaws(c,true);
+  c.strokeStyle='#c3341acc';c.lineWidth=.7;c.setLineDash([12,3,2,3]);c.beginPath();c.moveTo(229,CY);c.lineTo(668,CY);c.stroke();c.setLineDash([]);
+  for(const p of pile)curl(c,p,p.y);
+  // 床鞍
+  const x=S.x,y=CY+S.y,m=x+20;
+  box(c,m-36,BED-10,72,12,grad(c,BED-10,BED+2,[[0,'#6fb0a6'],[.2,'#3f8379'],[1,'#1c4f48']]));c.strokeStyle='#0c2d29';c.lineWidth=.6;c.strokeRect(m-36,BED-10,72,12);
+  bolt(c,m-30,BED-4,2);bolt(c,m+30,BED-4,2);
+  tool(c,x,y,u);
+  if(S.T>300){ // 刀尖受熱發紅
+    const a=Math.min(1,(S.T-300)/(limit-300)),g=c.createRadialGradient(x+2,y+3,0,x+2,y+3,11);
+    g.addColorStop(0,`rgba(255,70,20,${a*.95})`);g.addColorStop(.5,`rgba(255,60,10,${a*.5})`);g.addColorStop(1,'rgba(255,60,10,0)');box(c,x-9,y-8,22,22,g);
+  }
+  if(cutting>.1){
+    const g=c.createRadialGradient(x+1,y,0,x+1,y,9);g.addColorStop(0,`rgba(255,240,190,${cutting*.9})`);g.addColorStop(.35,`rgba(255,180,80,${cutting*.45})`);g.addColorStop(1,'rgba(255,150,50,0)');
+    box(c,x-9,y-10,20,20,g);
+  }
+  for(const p of chips)curl(c,p,CY+p.y);
+  // 掉落的廢料
+  for(const d of drops){
+    c.save();c.translate(d.x,CY+d.y);c.rotate(d.rot);bar(c,d.p,d.cut,d.p.length/2/RES,0);c.restore();
+    tag(c,'廢料',Math.min(d.x,VX+VW-u*2),CY+d.y,u);
+  }
+  // 車斷後兩塊都留在機台上時，標示哪塊是工件
+  if(S.n>1){
+    const ps=pieces();
+    if(ps.length){const w=mainOf(ps);for(const q of ps)tag(c,q===w?'工件':'廢料',Math.max(VX+u*2,END-(q.a+q.b)/2/RES),CY-24,u)}
+  }
+  if(hint?.lab){ // 教學目標：虛線指向目標位置
+    const tx=hint.tx,ty=CY+hint.ty,Y='#ffd84a';
+    c.strokeStyle='#0009';c.lineWidth=2.6;const mark=()=>{c.beginPath();c.moveTo(x,y);c.lineTo(tx,ty);c.stroke();c.beginPath();c.arc(tx,ty,4.5,0,7);c.moveTo(tx-8,ty);c.lineTo(tx+8,ty);c.moveTo(tx,ty-8);c.lineTo(tx,ty+8);c.stroke()};
+    c.setLineDash([]);mark();c.strokeStyle=Y;c.lineWidth=1.2;mark();
+    tag(c,hint.lab,Math.max(VX+u*3,Math.min(VX+VW-u*3,tx)),Math.max(u*3,ty-8-u*1.1),u);
+  }
+  if(noteT){c.globalAlpha=Math.min(1,noteT/30);tag(c,note,VX+VW-6,(hint?46/((cv.clientWidth||600)/VW):0)+u*1.2,u,'right');c.globalAlpha=1}
+  const f=v=>(Math.abs(v)<.005?0:v).toFixed(2);
+  // X 軸是刀尖離中心的實際距離（半徑值）：Ø108 的表面到圓心為 54
+  $('zl').textContent=f(S.z0-S.x);$('xd').textContent=f(S.y-S.x0);
+  $('zw').textContent=S.ref.z?'':'需對刀';$('xw').textContent=S.ref.x?'':'需對刀';gauge();
+}
+
+/* 固定每秒 60 步，高更新率螢幕不會變快 */
+let last=0,acc=0;
+function loop(t){
+  acc+=Math.min(100,t-last);last=t;
+  while(acc>=16.6){if(!paused())tick();acc-=1000/60;if(!still.matches)angle=(angle+.16)%(Math.PI*2)}
+  if(setSound&&ac.state==='running')setSound(hold&&!paused()?1:0,loadNow(),ac.currentTime);
+  if(!paused())coach();draw();requestAnimationFrame(loop);
+}
+function start(d){
+  const lv=load('lathe.level',0);
+  if(d?.p?.length===310&&!d.v){ // 舊版存檔：每格 1 mm、x 為刀刃右緣
+    const up=a=>a.flatMap(q=>Array(RES).fill(q));
+    d={tool:'od',...d,v:2,p:up(d.p),cut:up(d.cut),x:d.x-6,y:Math.max(d.y,RAW_R+25)};
+  }
+  if(d?.v===2&&d.p?.length===1240) // 毛坯 310 mm 的存檔：夾頭側補上 5 mm
+    d={...d,p:[...d.p,...Array(20).fill(RAW_R)],cut:[...d.cut,...Array(20).fill(0)],x:d.x+5,z0:d.z0+5};
+  S=d?.v===2&&d.p?.length===N?{...fresh(d.lv),...d}:fresh(LEVELS[lv]?lv:0);
+  S.n??=pieces().length;
+  plan=lessons(LEVELS[S.lv]);if(S.step)pending='step';levels();showTool();layout();requestAnimationFrame(t=>{last=t;loop(t)});
+  const ro=new ResizeObserver(layout);ro.observe(document.querySelector('main'));ro.observe($('panel'));
+  document.fonts?.ready.then(layout);
+  loadConfig();
+  try{player=sessionStorage.getItem('lathe.player')||''}catch{}
+  if(player){best=load(bestKey(),{});$('playerBtn').textContent=player;levels()}else askPlayer();
+}
+start();
+}
+</script>
+</body>
+</html>
